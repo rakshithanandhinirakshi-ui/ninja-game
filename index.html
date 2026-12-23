@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shadow Path — Ninja Basics</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <header class="hud">
+      <div class="brand">
+        <span class="badge">STAGE 1</span>
+        <h1>Shadow Path</h1>
+      </div>
+      <div class="objectives" id="objectives">
+        <div class="obj" id="obj-left">
+          <span class="dot"></span>
+          <span>Move Left <kbd>A</kbd> / <kbd>←</kbd></span>
+        </div>
+        <div class="obj" id="obj-right">
+          <span class="dot"></span>
+          <span>Move Right <kbd>D</kbd> / <kbd>→</kbd></span>
+        </div>
+        <div class="obj" id="obj-goal">
+          <span class="dot"></span>
+          <span>Reach the Torii Gate</span>
+        </div>
+      </div>
+      <button id="restartBtn" class="btn" title="Restart (R)">Restart</button>
+    </header>
+
+    <main class="canvas-wrap">
+      <canvas id="gameCanvas" width="1120" height="560"></canvas>
+
+      <div class="overlay" id="introOverlay">
+        <div class="card">
+          <p class="eyebrow">Meet Your Ninja</p>
+          <h2>Kaito — Apprentice of the Wind</h2>
+          <p class="desc">
+            A calm twilight courtyard awaits. There are <strong>no enemies</strong> here—only
+            static obstacles and the path forward. Practice moving left and right, then clear
+            the obstacles to reach the Torii Gate.
+          </p>
+          <div class="controls-preview">
+            <div><kbd>A</kbd> <kbd>←</kbd><span>Left</span></div>
+            <div><kbd>D</kbd> <kbd>→</kbd><span>Right</span></div>
+            <div><kbd>W</kbd> <kbd>↑</kbd> <kbd>Space</kbd><span>Jump</span></div>
+          </div>
+          <button id="startBtn" class="btn primary">Begin Training</button>
+        </div>
+      </div>
+
+      <div class="overlay hidden" id="winOverlay">
+        <div class="card">
+          <p class="eyebrow">Lesson Complete</p>
+          <h2>Well Done, Kaito!</h2>
+          <p class="desc">
+            You mastered basic movement and navigated the courtyard obstacles safely.
+            Ready for the next stage?
+          </p>
+          <button id="playAgainBtn" class="btn primary">Play Again</button>
+        </div>
+      </div>
+    </main>
+
+    <footer class="touch-controls" aria-label="Touch controls">
+      <div class="left-group">
+        <button id="btnLeft" class="touch-btn">←</button>
+        <button id="btnRight" class="touch-btn">→</button>
+      </div>
+      <button id="btnJump" class="touch-btn jump">JUMP</button>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
