@@ -10,24 +10,35 @@
   <div class="game-shell">
     <header class="hud">
       <div class="brand">
-        <span class="badge">STAGE 1</span>
+        <span class="badge">STAGE 2</span>
         <h1>Shadow Path</h1>
       </div>
       <div class="objectives" id="objectives">
         <div class="obj" id="obj-left">
           <span class="dot"></span>
-          <span>Move Left <kbd>A</kbd> / <kbd>←</kbd></span>
+          <span>Left <kbd>A</kbd>/<kbd>←</kbd></span>
         </div>
         <div class="obj" id="obj-right">
           <span class="dot"></span>
-          <span>Move Right <kbd>D</kbd> / <kbd>→</kbd></span>
+          <span>Right <kbd>D</kbd>/<kbd>→</kbd></span>
+        </div>
+        <div class="obj" id="obj-melee">
+          <span class="dot"></span>
+          <span>Slash <kbd>J</kbd>/<kbd>F</kbd></span>
+        </div>
+        <div class="obj" id="obj-enemies">
+          <span class="dot"></span>
+          <span id="enemiesText">Enemies 0/3</span>
         </div>
         <div class="obj" id="obj-goal">
           <span class="dot"></span>
-          <span>Reach the Torii Gate</span>
+          <span>Torii Gate</span>
         </div>
       </div>
-      <button id="restartBtn" class="btn" title="Restart (R)">Restart</button>
+      <div class="hud-right">
+        <div class="health" id="healthBar" aria-label="Health">♥♥♥</div>
+        <button id="restartBtn" class="btn" title="Restart (R)">Restart</button>
+      </div>
     </header>
 
     <main class="canvas-wrap">
@@ -35,17 +46,17 @@
 
       <div class="overlay" id="introOverlay">
         <div class="card">
-          <p class="eyebrow">Meet Your Ninja</p>
-          <h2>Kaito — Apprentice of the Wind</h2>
+          <p class="eyebrow">Combat Training</p>
+          <h2>Kaito — Blade of the Wind</h2>
           <p class="desc">
-            A calm twilight courtyard awaits. There are <strong>no enemies</strong> here—only
-            static obstacles and the path forward. Practice moving left and right, then clear
-            the obstacles to reach the Torii Gate.
+            Close-range enemies now patrol the courtyard! Move in and defeat them using
+            <strong>only melee attacks</strong>, then reach the Torii Gate.
           </p>
           <div class="controls-preview">
             <div><kbd>A</kbd> <kbd>←</kbd><span>Left</span></div>
             <div><kbd>D</kbd> <kbd>→</kbd><span>Right</span></div>
             <div><kbd>W</kbd> <kbd>↑</kbd> <kbd>Space</kbd><span>Jump</span></div>
+            <div><kbd>J</kbd> <kbd>F</kbd> <kbd>Z</kbd><span>Melee</span></div>
           </div>
           <button id="startBtn" class="btn primary">Begin Training</button>
         </div>
@@ -56,10 +67,21 @@
           <p class="eyebrow">Lesson Complete</p>
           <h2>Well Done, Kaito!</h2>
           <p class="desc">
-            You mastered basic movement and navigated the courtyard obstacles safely.
-            Ready for the next stage?
+            You defeated the courtyard guards with melee strikes and reached the Torii Gate.
+            Ready to train again?
           </p>
           <button id="playAgainBtn" class="btn primary">Play Again</button>
+        </div>
+      </div>
+
+      <div class="overlay hidden" id="loseOverlay">
+        <div class="card">
+          <p class="eyebrow">Fallen in Battle</p>
+          <h2>Try Again, Kaito</h2>
+          <p class="desc">
+            Watch the guards' wind-up and strike them up close with <kbd>J</kbd> / <kbd>F</kbd> / <kbd>Z</kbd>.
+          </p>
+          <button id="retryBtn" class="btn primary">Retry</button>
         </div>
       </div>
     </main>
@@ -69,7 +91,10 @@
         <button id="btnLeft" class="touch-btn">←</button>
         <button id="btnRight" class="touch-btn">→</button>
       </div>
-      <button id="btnJump" class="touch-btn jump">JUMP</button>
+      <div class="right-group">
+        <button id="btnAttack" class="touch-btn attack">SLASH</button>
+        <button id="btnJump" class="touch-btn jump">JUMP</button>
+      </div>
     </footer>
   </div>
 

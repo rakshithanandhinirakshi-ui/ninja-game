@@ -4,13 +4,19 @@
 
   const introOverlay = document.getElementById("introOverlay");
   const winOverlay = document.getElementById("winOverlay");
+  const loseOverlay = document.getElementById("loseOverlay");
   const startBtn = document.getElementById("startBtn");
   const playAgainBtn = document.getElementById("playAgainBtn");
+  const retryBtn = document.getElementById("retryBtn");
   const restartBtn = document.getElementById("restartBtn");
 
   const objLeft = document.getElementById("obj-left");
   const objRight = document.getElementById("obj-right");
+  const objMelee = document.getElementById("obj-melee");
+  const objEnemies = document.getElementById("obj-enemies");
   const objGoal = document.getElementById("obj-goal");
+  const enemiesText = document.getElementById("enemiesText");
+  const healthBar = document.getElementById("healthBar");
 
   // World dimensions
   const WORLD_WIDTH = 2400;
@@ -22,6 +28,12 @@
   const MOVE_SPEED = 320;
   const JUMP_SPEED = 690;
 
+  // Melee constants
+  const ATTACK_DURATION = 0.18;
+  const ATTACK_COOLDOWN = 0.34;
+  const ATTACK_RANGE = 68;
+  const ATTACK_HEIGHT = 54;
+
   // Input state
   const keys = {
     left: false,
@@ -30,7 +42,7 @@
   };
 
   // Game state
-  let mode = "intro"; // "intro" | "playing" | "won"
+  let mode = "intro"; // "intro" | "playing" | "won" | "lost"
   let time = 0;
   let cameraX = 0;
   let lastTimestamp = 0;
@@ -38,14 +50,16 @@
   const progress = {
     movedLeft: false,
     movedRight: false,
+    usedMelee: false,
     reachedGoal: false,
     leftDistance: 0,
     rightDistance: 0,
+    defeatedCount: 0,
   };
 
   // Ninja character (Kaito)
   const ninja = {
-    x: 240,
+    x: 220,
     y: GROUND_Y - 58,
     w: 36,
     h: 58,
@@ -54,10 +68,15 @@
     facing: 1, // 1 = right, -1 = left
     grounded: true,
     runCycle: 0,
+    hp: 3,
+    maxHp: 3,
+    invulnTimer: 0,
+    attackTimer: 0,
+    attackCooldown: 0,
+    attackHitIds: new Set(),
     scarfPoints: [],
   };
 
-  // Initialize scarf trail points
   function resetScarf() {
     ninja.scarfPoints = [];
     for (let i = 0; i < 6; i++) {
@@ -68,22 +87,98 @@
     }
   }
 
-  // Static obstacles (no enemies)
+  // Static obstacles
   const obstacles = [
-    // Low wooden crate
-    { x: 560, y: GROUND_Y - 52, w: 68, h: 52, type: "crate" },
-    // Stacked crates
+    { x: 520, y: GROUND_Y - 52, w: 68, h: 52, type: "crate" },
     { x: 860, y: GROUND_Y - 52, w: 68, h: 52, type: "crate" },
     { x: 860, y: GROUND_Y - 104, w: 68, h: 52, type: "crate" },
-    // Stone block wall
     { x: 1180, y: GROUND_Y - 76, w: 86, h: 76, type: "stone" },
-    // Raised wooden platform
     { x: 1410, y: GROUND_Y - 110, w: 170, h: 24, type: "platform" },
-    // Bamboo barrier
     { x: 1720, y: GROUND_Y - 84, w: 32, h: 84, type: "bamboo" },
-    // Final stone step before Torii Gate
     { x: 1940, y: GROUND_Y - 46, w: 110, h: 46, type: "stone" },
   ];
+
+  // Close-range patrolling enemies (defeated ONLY by melee attacks)
+  let enemies = [];
+
+  function createEnemies() {
+    return [
+      {
+        id: 1,
+        x: 690,
+        y: GROUND_Y - 56,
+        w: 38,
+        h: 56,
+        minX: 605,
+        maxX: 810,
+        vx: 75,
+        facing: -1,
+        hp: 2,
+        maxHp: 2,
+        alive: true,
+        hitFlash: 0,
+        state: "patrol", // "patrol" | "windup" | "strike" | "recover"
+        stateTimer: 0,
+        didHitPlayer: false,
+      },
+      {
+        id: 2,
+        x: 1020,
+        y: GROUND_Y - 56,
+        w: 38,
+        h: 56,
+        minX: 950,
+        maxX: 1130,
+        vx: -80,
+        facing: -1,
+        hp: 2,
+        maxHp: 2,
+        alive: true,
+        hitFlash: 0,
+        state: "patrol",
+        stateTimer: 0,
+        didHitPlayer: false,
+      },
+      {
+        id: 3,
+        x: 1590,
+        y: GROUND_Y - 56,
+        w: 38,
+        h: 56,
+        minX: 1320,
+        maxX: 1665,
+        vx: -85,
+        facing: -1,
+        hp: 2,
+        maxHp: 2,
+        alive: true,
+        hitFlash: 0,
+        state: "patrol",
+        stateTimer: 0,
+        didHitPlayer: false,
+      },
+    ];
+  }
+
+  // Particles for slashes & defeated enemies
+  let particles = [];
+
+  function spawnParticles(x, y, color, count = 10, speed = 180) {
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
+      const mag = speed * (0.45 + Math.random() * 0.7);
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * mag,
+        vy: Math.sin(angle) * mag - 40,
+        life: 0.28 + Math.random() * 0.22,
+        maxLife: 0.5,
+        r: 3 + Math.random() * 4,
+        color,
+      });
+    }
+  }
 
   // Goal: Torii Gate
   const goal = {
@@ -104,38 +199,47 @@
   }));
 
   function resetGame(showIntro = false) {
-    ninja.x = 240;
+    ninja.x = 220;
     ninja.y = GROUND_Y - ninja.h;
     ninja.vx = 0;
     ninja.vy = 0;
     ninja.facing = 1;
     ninja.grounded = true;
     ninja.runCycle = 0;
+    ninja.hp = ninja.maxHp;
+    ninja.invulnTimer = 0;
+    ninja.attackTimer = 0;
+    ninja.attackCooldown = 0;
+    ninja.attackHitIds.clear();
     resetScarf();
+
+    enemies = createEnemies();
+    particles = [];
 
     cameraX = 0;
     progress.movedLeft = false;
     progress.movedRight = false;
+    progress.usedMelee = false;
     progress.reachedGoal = false;
     progress.leftDistance = 0;
     progress.rightDistance = 0;
+    progress.defeatedCount = 0;
     updateObjectiveUI();
 
-    if (showIntro) {
-      mode = "intro";
-      introOverlay.classList.remove("hidden");
-      winOverlay.classList.add("hidden");
-    } else {
-      mode = "playing";
-      introOverlay.classList.add("hidden");
-      winOverlay.classList.add("hidden");
-    }
+    introOverlay.classList.toggle("hidden", !showIntro);
+    winOverlay.classList.add("hidden");
+    loseOverlay.classList.add("hidden");
+    mode = showIntro ? "intro" : "playing";
   }
 
   function updateObjectiveUI() {
     objLeft.classList.toggle("done", progress.movedLeft);
     objRight.classList.toggle("done", progress.movedRight);
+    objMelee.classList.toggle("done", progress.usedMelee);
+    objEnemies.classList.toggle("done", progress.defeatedCount >= enemies.length);
     objGoal.classList.toggle("done", progress.reachedGoal);
+    enemiesText.textContent = `Enemies ${progress.defeatedCount}/${enemies.length}`;
+    healthBar.textContent = "♥".repeat(Math.max(0, ninja.hp)) + "♡".repeat(Math.max(0, ninja.maxHp - ninja.hp));
   }
 
   function rectsOverlap(a, b) {
@@ -145,6 +249,48 @@
       a.y < b.y + b.h &&
       a.y + a.h > b.y
     );
+  }
+
+  function triggerMeleeAttack() {
+    if (mode !== "playing") return;
+    if (ninja.attackCooldown > 0) return;
+
+    ninja.attackTimer = ATTACK_DURATION;
+    ninja.attackCooldown = ATTACK_COOLDOWN;
+    ninja.attackHitIds.clear();
+    progress.usedMelee = true;
+    updateObjectiveUI();
+  }
+
+  function getMeleeHitbox() {
+    const x =
+      ninja.facing > 0
+        ? ninja.x + ninja.w - 4
+        : ninja.x - ATTACK_RANGE + 4;
+    return {
+      x,
+      y: ninja.y + 4,
+      w: ATTACK_RANGE,
+      h: ATTACK_HEIGHT,
+    };
+  }
+
+  function damagePlayer(amount, sourceX) {
+    if (ninja.invulnTimer > 0 || mode !== "playing") return;
+    ninja.hp -= amount;
+    ninja.invulnTimer = 1.0;
+    const pushDir = ninja.x + ninja.w / 2 >= sourceX ? 1 : -1;
+    ninja.vx = pushDir * 240;
+    ninja.vy = -260;
+    ninja.grounded = false;
+    spawnParticles(ninja.x + ninja.w / 2, ninja.y + ninja.h / 2, "#f87171", 8, 150);
+
+    if (ninja.hp <= 0) {
+      ninja.hp = 0;
+      mode = "lost";
+      loseOverlay.classList.remove("hidden");
+    }
+    updateObjectiveUI();
   }
 
   function updateScarf(dt) {
@@ -166,10 +312,81 @@
     }
   }
 
+  function updateEnemies(dt) {
+    for (const e of enemies) {
+      if (!e.alive) continue;
+      if (e.hitFlash > 0) e.hitFlash -= dt;
+
+      const distX = (ninja.x + ninja.w / 2) - (e.x + e.w / 2);
+      const absDistX = Math.abs(distX);
+      const absDistY = Math.abs(ninja.y - e.y);
+
+      if (e.state === "patrol") {
+        e.x += e.vx * dt;
+        if (e.x <= e.minX) {
+          e.x = e.minX;
+          e.vx = Math.abs(e.vx);
+        } else if (e.x + e.w >= e.maxX) {
+          e.x = e.maxX - e.w;
+          e.vx = -Math.abs(e.vx);
+        }
+        e.facing = e.vx >= 0 ? 1 : -1;
+
+        // Enter close-range attack windup when player is near
+        if (absDistX < 74 && absDistY < 56) {
+          e.facing = distX >= 0 ? 1 : -1;
+          e.state = "windup";
+          e.stateTimer = 0.42;
+          e.didHitPlayer = false;
+        }
+      } else if (e.state === "windup") {
+        e.stateTimer -= dt;
+        if (e.stateTimer <= 0) {
+          e.state = "strike";
+          e.stateTimer = 0.16;
+        }
+      } else if (e.state === "strike") {
+        e.stateTimer -= dt;
+        // Close-range strike hitbox
+        if (!e.didHitPlayer) {
+          const hitX = e.facing > 0 ? e.x + e.w - 4 : e.x - 44;
+          const strikeBox = { x: hitX, y: e.y + 8, w: 48, h: 40 };
+          if (rectsOverlap(strikeBox, ninja)) {
+            e.didHitPlayer = true;
+            damagePlayer(1, e.x + e.w / 2);
+          }
+        }
+        if (e.stateTimer <= 0) {
+          e.state = "recover";
+          e.stateTimer = 0.55;
+        }
+      } else if (e.state === "recover") {
+        e.stateTimer -= dt;
+        if (e.stateTimer <= 0) {
+          e.state = "patrol";
+        }
+      }
+    }
+  }
+
+  function updateParticles(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        particles.splice(i, 1);
+        continue;
+      }
+      p.vy += 420 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    }
+  }
+
   function update(dt) {
     time += dt;
 
-    // Update drifting petals in all modes
+    // Drifting petals
     for (const p of petals) {
       p.x += (p.vx + Math.sin(time * 1.4 + p.phase) * 12) * dt;
       p.y += p.vy * dt;
@@ -180,17 +397,29 @@
       if (p.x < 0) p.x += WORLD_WIDTH;
     }
 
+    updateParticles(dt);
+
     if (mode !== "playing") {
       updateScarf(dt);
       return;
     }
+
+    if (ninja.invulnTimer > 0) ninja.invulnTimer -= dt;
+    if (ninja.attackCooldown > 0) ninja.attackCooldown -= dt;
+    if (ninja.attackTimer > 0) ninja.attackTimer -= dt;
 
     // Horizontal movement
     let moveDir = 0;
     if (keys.left) moveDir -= 1;
     if (keys.right) moveDir += 1;
 
-    ninja.vx = moveDir * MOVE_SPEED;
+    // Slight knockback blend when invulnerable and just hit
+    if (ninja.invulnTimer > 0.75) {
+      ninja.vx *= 0.94;
+    } else {
+      ninja.vx = moveDir * MOVE_SPEED;
+    }
+
     if (moveDir !== 0) {
       ninja.facing = moveDir;
       ninja.runCycle += dt * 13;
@@ -256,6 +485,32 @@
       ninja.grounded = true;
     }
 
+    // Melee attack hits — ONLY way to defeat enemies
+    if (ninja.attackTimer > 0) {
+      const slashBox = getMeleeHitbox();
+      for (const e of enemies) {
+        if (!e.alive || ninja.attackHitIds.has(e.id)) continue;
+        if (rectsOverlap(slashBox, e)) {
+          ninja.attackHitIds.add(e.id);
+          e.hp -= 1;
+          e.hitFlash = 0.16;
+          // Push enemy back slightly within its patrol lane
+          e.x = Math.max(e.minX, Math.min(e.maxX - e.w, e.x + ninja.facing * 20));
+          spawnParticles(e.x + e.w / 2, e.y + e.h / 2, "#fde68a", 9, 170);
+
+          if (e.hp <= 0) {
+            e.alive = false;
+            progress.defeatedCount += 1;
+            spawnParticles(e.x + e.w / 2, e.y + e.h / 2, "#e2e8f0", 16, 220);
+            spawnParticles(e.x + e.w / 2, e.y + e.h / 2, "#ef4444", 10, 180);
+          }
+        }
+      }
+    }
+
+    // Update patrolling close-range enemies
+    updateEnemies(dt);
+
     // Goal check (Torii Gate)
     if (ninja.x + ninja.w > goal.x + 24 && ninja.x < goal.x + goal.w - 24) {
       progress.reachedGoal = true;
@@ -275,7 +530,6 @@
   }
 
   function drawBackground() {
-    // Twilight sky gradient
     const sky = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
     sky.addColorStop(0, "#0b1120");
     sky.addColorStop(0.55, "#1e293b");
@@ -301,7 +555,7 @@
     ctx.fill();
     ctx.restore();
 
-    // Distant mountains (parallax)
+    // Distant mountains
     ctx.fillStyle = "#172033";
     ctx.beginPath();
     ctx.moveTo(0, GROUND_Y);
@@ -315,7 +569,7 @@
     ctx.closePath();
     ctx.fill();
 
-    // Nearer pagoda silhouettes / hills
+    // Nearer hills
     ctx.fillStyle = "#1e293b";
     ctx.beginPath();
     ctx.moveTo(0, GROUND_Y);
@@ -331,15 +585,11 @@
   }
 
   function drawGround() {
-    // Stone courtyard floor
     ctx.fillStyle = "#334155";
     ctx.fillRect(0, GROUND_Y, canvas.width, canvas.height - GROUND_Y);
-
-    // Top highlight strip
     ctx.fillStyle = "#475569";
     ctx.fillRect(0, GROUND_Y, canvas.width, 8);
 
-    // Subtle stone tile seams
     ctx.strokeStyle = "#1e293b";
     ctx.lineWidth = 2;
     const tileW = 80;
@@ -352,12 +602,22 @@
     }
   }
 
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
   function drawWorldPrompt(x, y, text, subtext, done = false) {
     ctx.save();
     ctx.textAlign = "center";
     const padX = 16;
     ctx.font = "700 15px 'Segoe UI', sans-serif";
-    const w = Math.max(ctx.measureText(text).width + padX * 2, 120);
+    const w = Math.max(ctx.measureText(text).width + padX * 2, 128);
     const h = subtext ? 50 : 34;
 
     ctx.fillStyle = done ? "rgba(22, 101, 52, 0.72)" : "rgba(15, 23, 42, 0.78)";
@@ -376,16 +636,6 @@
       ctx.fillText(subtext, x, y + 14);
     }
     ctx.restore();
-  }
-
-  function roundRect(x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r);
-    ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
-    ctx.closePath();
   }
 
   function drawObstacles() {
@@ -432,13 +682,95 @@
     }
   }
 
+  function drawEnemies() {
+    for (const e of enemies) {
+      if (!e.alive) continue;
+      const cx = e.x + e.w / 2;
+      const baseY = e.y + e.h;
+      const walk = e.state === "patrol" ? Math.sin(time * 9 + e.id) * 6 : 0;
+
+      // Shadow
+      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+      ctx.beginPath();
+      ctx.ellipse(cx, baseY + 2, 18, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.translate(cx, baseY);
+
+      // Legs
+      ctx.strokeStyle = e.hitFlash > 0 ? "#ffffff" : "#1e1b4b";
+      ctx.lineWidth = 8;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-6, -18);
+      ctx.lineTo(-6 + walk, -3);
+      ctx.moveTo(6, -18);
+      ctx.lineTo(6 - walk, -3);
+      ctx.stroke();
+
+      // Armored torso
+      ctx.fillStyle = e.hitFlash > 0 ? "#ffffff" : "#374151";
+      roundRect(-14, -44, 28, 28, 6);
+      ctx.fill();
+      ctx.strokeStyle = "#991b1b";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Helmet / Head
+      ctx.fillStyle = e.hitFlash > 0 ? "#ffffff" : "#1f2937";
+      ctx.beginPath();
+      ctx.arc(0, -49, 12, 0, Math.PI * 2);
+      ctx.fill();
+      // Helmet brim
+      ctx.fillStyle = "#7f1d1d";
+      ctx.fillRect(-15, -53, 30, 5);
+
+      // Glowing eyes
+      ctx.fillStyle = e.state === "windup" ? "#facc15" : "#ef4444";
+      ctx.fillRect(e.facing > 0 ? 2 : -10, -49, 8, 3);
+
+      // Close-range weapon (katana / baton)
+      ctx.save();
+      ctx.translate(e.facing * 10, -30);
+      if (e.state === "windup") {
+        ctx.rotate(-e.facing * 1.15);
+      } else if (e.state === "strike") {
+        ctx.rotate(e.facing * 0.35);
+      } else {
+        ctx.rotate(e.facing * -0.2);
+      }
+      ctx.fillStyle = e.state === "windup" ? "#fde047" : "#cbd5e1";
+      ctx.fillRect(0, -4, e.facing * 32, 6);
+      ctx.restore();
+
+      // Telegraph "!" when winding up
+      if (e.state === "windup") {
+        ctx.fillStyle = "#facc15";
+        ctx.font = "900 20px 'Segoe UI', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("!", 0, -68);
+      }
+
+      // Small HP bar above damaged enemy
+      if (e.hp < e.maxHp) {
+        const bw = 34;
+        ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+        ctx.fillRect(-bw / 2, -72, bw, 6);
+        ctx.fillStyle = "#ef4444";
+        ctx.fillRect(-bw / 2 + 1, -71, (bw - 2) * (e.hp / e.maxHp), 4);
+      }
+
+      ctx.restore();
+    }
+  }
+
   function drawToriiGate() {
     const x = goal.x;
     const y = goal.y;
     const w = goal.w;
     const h = goal.h;
 
-    // Subtle golden glow
     const glow = ctx.createRadialGradient(
       x + w / 2,
       y + h / 2,
@@ -454,22 +786,14 @@
     ctx.arc(x + w / 2, y + h / 2, 130, 0, Math.PI * 2);
     ctx.fill();
 
-    // Pillars
     ctx.fillStyle = "#b91c1c";
     ctx.fillRect(x + 18, y + 26, 18, h - 26);
     ctx.fillRect(x + w - 36, y + 26, 18, h - 26);
-
-    // Lower beam
     ctx.fillRect(x + 4, y + 54, w - 8, 14);
-
-    // Top curved beam (kasagi)
     ctx.fillStyle = "#dc2626";
     ctx.fillRect(x - 14, y + 12, w + 28, 16);
     ctx.fillStyle = "#111827";
     ctx.fillRect(x - 18, y + 6, w + 36, 9);
-
-    // Center plaque
-    ctx.fillStyle = "#111827";
     ctx.fillRect(x + w / 2 - 12, y + 28, 24, 28);
     ctx.strokeStyle = "#fbbf24";
     ctx.lineWidth = 2;
@@ -481,6 +805,11 @@
     const baseY = ninja.y + ninja.h;
     const breathe = Math.sin(time * 4) * 1.5;
     const stride = ninja.grounded ? Math.sin(ninja.runCycle) * 9 : 7;
+
+    // Blink briefly when invulnerable
+    if (ninja.invulnTimer > 0 && Math.floor(time * 18) % 2 === 0) {
+      return;
+    }
 
     // Ground shadow
     const shadowScale = Math.max(0.45, 1 - (GROUND_Y - baseY) / 260);
@@ -542,7 +871,41 @@
     ctx.fillStyle = "#0f172a";
     ctx.fillRect(ninja.facing > 0 ? 6 : -8, -49 + breathe, 2.5, 2.5);
 
+    // Melee katana slash arc
+    if (ninja.attackTimer > 0) {
+      const t = ninja.attackTimer / ATTACK_DURATION;
+      ctx.save();
+      ctx.scale(ninja.facing, 1);
+      ctx.globalAlpha = Math.min(1, t * 1.4);
+
+      ctx.strokeStyle = "#fef08a";
+      ctx.lineWidth = 10 * t + 2;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.arc(10, -30, 50, -0.95, 0.85);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(12, -30, 54, -0.85, 0.7);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     ctx.restore();
+  }
+
+  function drawParticles() {
+    for (const p of particles) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   function drawPetals() {
@@ -561,15 +924,17 @@
     ctx.save();
     ctx.translate(-cameraX, 0);
 
-    // In-world diegetic tutorial prompts
-    drawWorldPrompt(155, GROUND_Y - 125, "←  A", "Move Left", progress.movedLeft);
-    drawWorldPrompt(355, GROUND_Y - 125, "D  →", "Move Right", progress.movedRight);
-    drawWorldPrompt(594, GROUND_Y - 120, "SPACE / ↑", "Jump Over Obstacle");
+    // Diegetic in-world tutorial prompts
+    drawWorldPrompt(150, GROUND_Y - 125, "←  A", "Move Left", progress.movedLeft);
+    drawWorldPrompt(350, GROUND_Y - 125, "D  →", "Move Right", progress.movedRight);
+    drawWorldPrompt(705, GROUND_Y - 135, "J / F / Z", "Melee Attack!", progress.defeatedCount > 0);
     drawWorldPrompt(goal.x + goal.w / 2, goal.y - 30, "TORII GATE", "Finish Stage");
 
     drawToriiGate();
     drawObstacles();
+    drawEnemies();
     drawNinja();
+    drawParticles();
     drawPetals();
 
     ctx.restore();
@@ -597,6 +962,9 @@
       keys.jump = true;
       if (mode === "intro") resetGame(false);
     }
+    if (["KeyJ", "KeyF", "KeyZ", "KeyX"].includes(code)) {
+      triggerMeleeAttack();
+    }
     if (code === "KeyR") resetGame(false);
   });
 
@@ -610,6 +978,7 @@
   // Buttons
   startBtn.addEventListener("click", () => resetGame(false));
   playAgainBtn.addEventListener("click", () => resetGame(false));
+  retryBtn.addEventListener("click", () => resetGame(false));
   restartBtn.addEventListener("click", () => resetGame(false));
 
   // Touch controls
@@ -632,6 +1001,14 @@
   bindTouch("btnLeft", "left");
   bindTouch("btnRight", "right");
   bindTouch("btnJump", "jump");
+
+  const btnAttack = document.getElementById("btnAttack");
+  if (btnAttack) {
+    btnAttack.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      triggerMeleeAttack();
+    });
+  }
 
   resetGame(true);
   requestAnimationFrame(loop);

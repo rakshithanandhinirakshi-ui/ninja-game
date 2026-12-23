@@ -238,9 +238,31 @@ canvas {
   gap: 12px;
 }
 
-.left-group {
+.hud-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.health {
+  font-size: 1.05rem;
+  letter-spacing: 3px;
+  color: #f87171;
+  text-shadow: 0 0 8px rgba(239, 68, 68, 0.45);
+}
+
+.left-group,
+.right-group {
   display: flex;
   gap: 10px;
+}
+
+.touch-btn.attack {
+  width: 96px;
+  font-size: 0.9rem;
+  letter-spacing: 0.06em;
+  background: rgba(185, 28, 28, 0.85);
+  border-color: rgba(248, 113, 113, 0.6);
 }
 
 .touch-btn {
